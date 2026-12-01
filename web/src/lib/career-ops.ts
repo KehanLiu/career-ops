@@ -19,6 +19,7 @@ import { reconcileInbox } from "@/lib/inbox-pending.mjs";
 // run-cli-support.mjs — see report-files.mjs for why it lives there.
 import { isReservedReportFile } from "@/lib/report-files.mjs";
 import { firstMarkdownLinkTarget, postingHref, soleMarkdownLinkTarget } from "@/lib/posting-url.mjs";
+import { postedDateFromReport, postedDatesByUrl, reportPostingUrl } from "@/lib/posted-dates.mjs";
 import { resolvePdfIndexPath } from "@/lib/core/pdf-index";
 // Pure parser, no I/O — shared with the apply flow's CV resolver so the two
 // don't drift into two different definitions of "which report does this
@@ -205,6 +206,35 @@ export async function withCloseDates(applications: Application[]): Promise<Appli
   });
 }
 
+/** Join each tracker row's publication day (`postedAt`). The tracker has no
+ *  such column: the day comes from scan-history `posted_at` for the report's
+ *  posting URL, else from the report's own "Posted" line. Rows with neither
+ *  are returned unchanged. Report reads are cached by file mtime. */
+const reportPostedCache = new Map<string, { mtimeMs: number; url: string; posted: string }>();
+export function withPostedDates(applications: Application[]): Application[] {
+  const byUrl = postedDatesByUrl(read("data/scan-history.tsv") ?? "");
+  return applications.map((app) => {
+    const file = findReportFile(app.n);
+    if (!file) return app;
+    let entry: { mtimeMs: number; url: string; posted: string } | undefined;
+    try {
+      const mtimeMs = fs.statSync(/* turbopackIgnore: true */ file).mtimeMs;
+      entry = reportPostedCache.get(file);
+      if (!entry || entry.mtimeMs !== mtimeMs) {
+        const text = fs.readFileSync(/* turbopackIgnore: true */ file, "utf8");
+        entry = { mtimeMs, url: reportPostingUrl(text), posted: postedDateFromReport(text) };
+        reportPostedCache.set(file, entry);
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      return app;
+    }
+    const url = postingHref(app.url) || entry.url;
+    const day = (url && (byUrl.get(url) ?? byUrl.get(url.split("?")[0]))) || entry.posted;
+    return day ? { ...app, postedAt: day } : app;
+  });
+}
+
 export type Application = {
   n: string;
   date: string;
@@ -227,6 +257,8 @@ export type Application = {
   url: string;
   /** Calendar day the posting closes, from scan history. Absent when that file has no day for this URL. */
   closesAt?: string;
+  /** Calendar day the posting was published, from scan history or the report. Absent when neither states one. */
+  postedAt?: string;
 };
 
 /**

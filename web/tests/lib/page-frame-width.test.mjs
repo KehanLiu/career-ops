@@ -47,5 +47,5 @@ test("pipeline company and role use the wide row and the date cell stays put", (
   assert.match(read("components/status-select.tsx"), /min-w-0 max-w-\[calc\(100%-2\.5rem\)\]/);
   assert.match(pipeline, /<td className="whitespace-nowrap px-4 py-3 text-muted">/);
   assert.match(read("components/status-select.tsx"), /inline \? "flex basis-full whitespace-normal" : "inline-flex"/);
-  assert.match(pipeline, /<td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">\{r\.date\}<\/td>/);
+  assert.match(pipeline, /<td\s+className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell"\s+title=\{`Evaluated \$\{r\.date\}/);
 });

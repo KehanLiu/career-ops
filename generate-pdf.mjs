@@ -2537,6 +2537,9 @@ export async function renderHtmlToPdf(html, outputPath, opts = {}) {
   }
 }
 
+// Upper bound for cv.fit_pages: past this a short CV reads as padded.
+const MAX_FIT_SCALE = 1.3;
+
 /**
  * Render one already-normalized HTML document to a PDF on an already-launched
  * browser. This is the page-level half of the render — it owns the per-document
@@ -2658,7 +2661,7 @@ async function renderInPage(browser, html, outputPath, opts = {}) {
     await page.evaluate(() => document.fonts.ready);
 
     // Generate PDF
-    const pdfBuffer = await page.pdf({
+    const renderPdf = (scale = 1) => page.pdf({
       printBackground: true,
       margin: {
         top: '0',
@@ -2667,10 +2670,37 @@ async function renderInPage(browser, html, outputPath, opts = {}) {
         left: '0',
       },
       preferCSSPageSize: true,
+      ...(scale !== 1 ? { scale } : {}),
     });
+    let pdfBuffer = await renderPdf();
 
     // Read the root page-tree count so page-like text in streams is ignored.
-    const pageCount = countRenderedPdfPages(pdfBuffer);
+    let pageCount = countRenderedPdfPages(pdfBuffer);
+
+    // Opt-in (config/profile.yml `cv.fit_pages: true`): a CV that fits its page
+    // budget with room to spare is re-rendered with everything scaled up
+    // uniformly (text and spacing; the page margins stay), at the largest scale
+    // that still fits the budget, so the last page is not left half empty. It
+    // never shrinks: a CV over budget is handled by the overflow path below.
+    const fitPages = artifactKind === 'cv'
+      && (opts.fitPages ?? readCvPageBudget(workspaceProfilePath(opts.workspaceRoot)).fitPages === true);
+    if (fitPages && pageCount <= budget.maxPages) {
+      // Scan down from the cap rather than bisecting: page count is not
+      // monotonic in scale (a block that refuses to split can push a page
+      // over at one scale and fit again at a slightly larger one).
+      let best = null;
+      for (let step = Math.round((MAX_FIT_SCALE - 1) * 100); step >= 1 && !best; step--) {
+        const scale = 1 + step / 100;
+        const buffer = await renderPdf(scale);
+        const count = countRenderedPdfPages(buffer);
+        if (count <= budget.maxPages) best = { buffer, count, scale };
+      }
+      if (best) {
+        pdfBuffer = best.buffer;
+        pageCount = best.count;
+        console.log(`🔎 Fit: scaled to ${Math.round(best.scale * 100)}% to fill ${budget.maxPages} ${budget.maxPages === 1 ? 'page' : 'pages'} (cv.fit_pages)`);
+      }
+    }
 
     // An overflow never reaches outputPath, strict or not. A caller that
     // restores its own inputs on failure (CV Studio restores the edited HTML)

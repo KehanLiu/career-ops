@@ -145,6 +145,22 @@
     margin-inline-start: 14px;   /* matches the 14px column gap above */
   }
 
+  /* Brand marks replace the LinkedIn/GitHub URL text so the whole contact row
+     fits on ONE line (with both URLs spelled out, `location` wrapped to a
+     second row). Sized in em so it tracks --font-size / theme overrides. */
+  .contact-row a.icon-link {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+  }
+
+  .contact-row .contact-icon {
+    width: 1.15em;
+    height: 1.15em;
+    fill: currentColor;
+    display: block;
+  }
+
   /* === OPTIONAL PROFILE PHOTO (opt-in, DACH/European markets — #264) ===
      Off by default: with no candidate.photo the {{PHOTO}} slot is empty, no
      <img> is emitted, and the layout is byte-identical to a photoless CV.

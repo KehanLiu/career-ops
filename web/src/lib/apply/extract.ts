@@ -87,9 +87,32 @@ export async function extractForm(ctx: Page | Frame): Promise<ExtractedForm> {
       return current === document.body;
     }
 
+    // A design system's own name for its upload control, not the question:
+    // BambooHR puts aria-label="file-input" on the hidden <input type=file> and
+    // the visible "Resume" in a plain <p> beside the dropzone.
+    const isGenericFileAria = (s: string | null) =>
+      /^(file[-_ ]?(input|upload|field)?|upload|attach(ment)?|choose file|browse)$/i.test((s || "").trim());
+
+    // The caption of an upload control that has no <label>: the nearest short
+    // text element that precedes the control (or a wrapper of it) and holds no
+    // control of its own. Stops at a box that holds another question.
+    function captionBeforeUpload(el: Element): string {
+      let node: Element | null = el;
+      for (let i = 0; i < 4 && node && node.parentElement; i++, node = node.parentElement) {
+        if (hasOtherControl(node.parentElement, el)) break;
+        for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+          if (sib.querySelector("input, select, textarea, button")) continue;
+          const text = pure(sib);
+          if (isVisibleNode(sib) && ok(text) && text.length <= 80) return text;
+        }
+      }
+      return "";
+    }
+
     function labelFor(el: Element): string {
+      const isFile = ((el as HTMLInputElement).type || "").toLowerCase() === "file";
       const aria = el.getAttribute("aria-label");
-      if (ok(aria)) return aria!;
+      if (ok(aria) && !(isFile && isGenericFileAria(aria))) return aria!;
       const labelledby = el.getAttribute("aria-labelledby");
       if (labelledby) {
         const t = labelledby.split(/\s+/).map((id) => document.getElementById(id)?.textContent || "").join(" ");
@@ -117,6 +140,10 @@ export async function extractForm(ctx: Page | Frame): Promise<ExtractedForm> {
         const lab = Array.from(c.querySelectorAll('label, legend, [class*="label" i], [class*="title" i], h3, h4, h5'))
           .find((node) => isVisibleNode(node));
         if (lab && ok(pure(lab))) return pure(lab);
+      }
+      if (isFile) {
+        const caption = captionBeforeUpload(el);
+        if (caption) return caption;
       }
       const ph = (el as HTMLInputElement).placeholder;
       if (ok(ph)) return ph;

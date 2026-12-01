@@ -22,6 +22,7 @@ import { isSearchOnlyWrite, queryWithLiveSearch } from "@/lib/list-search-sync.m
 import { useListSearch } from "@/lib/use-list-search";
 import { COMPARE_MAX } from "@/lib/pipeline-compare.mjs";
 import { postingHref, postingLabel } from "@/lib/posting-url.mjs";
+import { ageInDays } from "@/lib/posted-dates.mjs";
 import { trackerCsv, trackerCsvFilename } from "@/lib/tracker-csv.mjs";
 import { clampTrackerWindow, initialTrackerWindow, TRACKER_OVERSCAN, TRACKER_ROW_PX, trackerWindow } from "@/lib/tracker-window.mjs";
 import { clearHeldSaves, excludeInFlightStatusRows, offscreenStatusFailures, reduceHeldSave } from "@/lib/status-save-hold.mjs";
@@ -343,7 +344,8 @@ export function PipelineView({
       // cells); sortRows takes it rather than keeping a second copy (#4333).
       sortRows(
         tabRows.filter(matchesFilters),
-        { key: sortKey, dir: sortDir },
+        // The date column shows the publication day, so it sorts by it.
+        { key: sortKey === "date" ? "postedAt" : sortKey, dir: sortDir },
         scoreNum,
         (row) => companyPresentation(row).label,
       ) as Application[],
@@ -951,7 +953,7 @@ export function PipelineView({
                       className="inline-flex cursor-pointer select-none items-center gap-1 uppercase tracking-wide hover:text-foreground"
                       onClick={() => setParams({ sort: k, dir: sort.key === k ? sort.dir * -1 : -1 })}
                     >
-                      {k}
+                      {k === "date" ? "posted" : k}
                       <ChevronsUpDown aria-hidden="true" className="size-3" />
                     </button>
                   </th>
@@ -1067,6 +1069,7 @@ const TrackerRow = memo(function TrackerRow({
   const key = applicationKey(r);
   const detailHref = `/pipeline/${encodeURIComponent(r.n)}${detailQuery ? `?${detailQuery}` : ""}`;
   const posting = postingHref(r.url);
+  const postedAge = ageInDays(r.postedAt, new Date());
   const open = (event: MouseEvent<HTMLAnchorElement>) => onOpen(event, r.n);
   const arm = (event: PointerEvent<HTMLAnchorElement>) => onArm(event, r.n);
   return (
@@ -1127,7 +1130,19 @@ const TrackerRow = memo(function TrackerRow({
           onSaved={(status, restoreFocus) => onSaved(r, status, restoreFocus)}
         />
       </td>
-      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.date}</td>
+      <td
+        className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell"
+        title={`Evaluated ${r.date}${r.postedAt ? "" : " · publication date unknown"}`}
+      >
+        {r.postedAt ? (
+          <>
+            {r.postedAt}
+            {postedAge !== null ? <span className="ml-1.5">· {postedAge}d</span> : null}
+          </>
+        ) : (
+          "—"
+        )}
+      </td>
       <td className="whitespace-nowrap px-4 py-3">
         {hasCv ? (
           <a

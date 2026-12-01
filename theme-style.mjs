@@ -221,6 +221,10 @@ export function cvPageBudgetFrom(cv) {
     if (typeof cv.strict_pages === 'boolean') budget.strictPages = cv.strict_pages;
     else invalid.push({ key: 'strict_pages', message: `cv.strict_pages "${cv.strict_pages}" is not true or false` });
   }
+  if (cv.fit_pages != null) {
+    if (typeof cv.fit_pages === 'boolean') budget.fitPages = cv.fit_pages;
+    else invalid.push({ key: 'fit_pages', message: `cv.fit_pages "${cv.fit_pages}" is not true or false` });
+  }
   if (invalid.length > 0) budget.invalid = invalid;
   return budget;
 }

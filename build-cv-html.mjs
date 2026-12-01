@@ -655,6 +655,14 @@ function buildCertifications(entries, partial) {
 // laid out on one baseline. Kept as its own builder rather than an alias so the
 // two can diverge (and so awards.html can be authored independently of
 // certifications.html) without one section's markup leaking into the other.
+// An awards entry may carry an optional `url` (a talk recording, a podcast
+// episode): the title then links to it. Same sanitizer as project links.
+function awardTitleHtml(e) {
+  const text = escapeHtml(e.title || '');
+  const href = sanitizeUrl(e.url);
+  return href ? `<a href="${href}">${text}</a>` : text;
+}
+
 function buildAwards(entries, partial) {
   if (!Array.isArray(entries) || entries.length === 0) return '';
   if (!partial) {
@@ -662,7 +670,7 @@ function buildAwards(entries, partial) {
       const org = e.org ? `<span class="award-org">${escapeHtml(e.org)}</span>` : '<span class="award-org"></span>';
       const year = e.year ? `<span class="award-year">${escapeHtml(e.year)}</span>` : '<span class="award-year"></span>';
       return `<div class="award-item">
-      <span class="award-title">${escapeHtml(e.title)}</span>
+      <span class="award-title">${awardTitleHtml(e)}</span>
       ${org}
       ${year}
     </div>`;
@@ -678,7 +686,7 @@ function buildAwards(entries, partial) {
       ['YEAR_BLOCK', { value: escapeHtml(e.year || ''), present: Boolean(e.year) }],
     ]);
     return fillEntry(entryTemplate, blocks, {
-      TITLE: escapeHtml(e.title || ''),
+      TITLE: awardTitleHtml(e),
       ORG:   escapeHtml(e.org || ''),
       YEAR:  escapeHtml(e.year || ''),
     }, blockValues);
@@ -728,6 +736,18 @@ function buildSkills(categories, partial) {
   return `<div class="skills-grid">\n${items}\n  </div>`;
 }
 
+// Inline brand marks for the contact row. Rendering LinkedIn/GitHub as an icon
+// instead of a long URL keeps the header on ONE line, which is what pushes
+// `location` onto a second row once a github link is present.
+// ATS NOTE: the visible URL text is gone, but the <a href> survives into the
+// PDF as a link annotation and the aria-label/title carry the destination, so
+// a parser that reads annotations still resolves the profile. A parser that
+// only scrapes visible glyphs will not — that is the deliberate trade-off.
+const CONTACT_ICONS = {
+  linkedin: '<svg class="contact-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.55V9h3.57v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.72V1.72C24 .77 23.2 0 22.22 0z"/></svg>',
+  github: '<svg class="contact-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 .5C5.37.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12.01 12.01 0 0 0 24 12.5C24 5.87 18.63.5 12 .5z"/></svg>',
+};
+
 // Rebuild the whole .contact-row block. Its markup uses fixed "|" separators
 // between phone / email / linkedin / github / portfolio / location, so an
 // absent optional field (phone, linkedin, github, portfolio) must drop BOTH
@@ -745,12 +765,15 @@ function buildContactRow(candidate) {
     items.push(`<a href="${sanitizeUrl('mailto:' + c.email)}">${escapeHtml(c.email)}</a>`);
   }
   if (c.linkedin && c.linkedin.url) {
-    items.push(`<a href="${sanitizeUrl(c.linkedin.url)}">${escapeHtml(c.linkedin.display || c.linkedin.url)}</a>`);
+    const liHref = sanitizeUrl(c.linkedin.url);
+    if (liHref) {
+      items.push(`<a class="icon-link" href="${liHref}" aria-label="LinkedIn profile" title="${escapeHtml(c.linkedin.url)}">${CONTACT_ICONS.linkedin}</a>`);
+    }
   }
   if (c.github && c.github.url) {
     const githubHref = sanitizeUrl(c.github.url);
     if (githubHref) {
-      items.push(`<a href="${githubHref}">${escapeHtml(c.github.display || c.github.url)}</a>`);
+      items.push(`<a class="icon-link" href="${githubHref}" aria-label="GitHub profile" title="${escapeHtml(c.github.url)}">${CONTACT_ICONS.github}</a>`);
     }
   }
   if (c.portfolio && c.portfolio.url) {

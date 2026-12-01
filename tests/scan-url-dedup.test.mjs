@@ -106,6 +106,34 @@ try {
   if (normalizeUrlForDedup(bare) === bare) pass('scheme-less values pass through unchanged');
   else fail(`scheme-less = ${normalizeUrlForDedup(bare)}`);
 
+  // SAP SuccessFactors embeds the current title in the path, so a retitled
+  // requisition (same numeric id) came back as a new posting: id 1422796633 was
+  // first seen as "Forward-Deployed-Engineering-Manager" and re-added twelve days
+  // later as "...-Senior-Manager". Only the id carries identity.
+  const sfOld = 'https://jobs.sap.com/job/Garching-bei-M%C3%BCnchen-%28Munich%29-Forward-Deployed-Engineering-Manager-%28fmd%29-85748/1422796633/';
+  const sfNew = 'https://jobs.sap.com/job/Garching-bei-M%C3%BCnchen-%28Munich%29-Forward-Deployed-Engineering-Senior-Manager-%28fmd%29-85748/1422796633/';
+  if (normalizeUrlForDedup(sfOld) === normalizeUrlForDedup(sfNew)) pass('SuccessFactors retitled slug collapses onto the requisition id');
+  else fail(`SF retitle = ${JSON.stringify({ sfOld: normalizeUrlForDedup(sfOld), sfNew: normalizeUrlForDedup(sfNew) })}`);
+
+  // CSB tenants emit one URL per advertised locale for the same posting.
+  const sfDe = 'https://jobs.example-tenant.com/job/Muenchen-AI-Engineer/987654-de_DE';
+  const sfEn = 'https://jobs.example-tenant.com/job/Munich-AI-Engineer/987654-en_US';
+  if (normalizeUrlForDedup(sfDe) === normalizeUrlForDedup(sfEn)) pass('SuccessFactors CSB locale variants collapse onto one key');
+  else fail(`SF locale = ${JSON.stringify({ sfDe: normalizeUrlForDedup(sfDe), sfEn: normalizeUrlForDedup(sfEn) })}`);
+
+  // Different ids are different postings, even with an identical slug.
+  const sfA = normalizeUrlForDedup('https://jobs.sap.com/job/Munich-Forward-Deployed-AI-Engineer-Expert-85748/1421702733/');
+  const sfB = normalizeUrlForDedup('https://jobs.sap.com/job/Munich-Forward-Deployed-AI-Engineer-Expert-85748/1421698133/');
+  if (sfA !== sfB) pass('SuccessFactors postings with distinct ids stay distinct');
+  else fail(`collapsed distinct SF ids onto ${sfA}`);
+
+  // Workday's /job/{location}/{Title}_R-65193-1 shape must not be touched: its
+  // final segment is not a bare numeric id, and the location segment is read by
+  // locationHintFromUrl().
+  const wd = 'https://acme.wd3.myworkdayjobs.com/en-US/careers/job/Hyderabad-Telangana-India/Network-Engineer_R-65193-1';
+  if (normalizeUrlForDedup(wd) === wd.toLowerCase()) pass('Workday /job/{location}/{title}_R-id paths are left unchanged');
+  else fail(`workday = ${normalizeUrlForDedup(wd)}`);
+
   // Empty and nullish input is returned as-is, so a blank history cell never
   // becomes the shared key that every other blank cell dedups against.
   if (normalizeUrlForDedup('') === '' && normalizeUrlForDedup(null) === null && normalizeUrlForDedup(undefined) === undefined) {

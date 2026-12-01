@@ -2069,6 +2069,21 @@ const DEDUP_STRIP_PARAMS = new Set([
   'rltr', // StepStone: regenerated per request, so one posting returns as new every scan
 ]);
 
+// SAP SuccessFactors (RMK tiles and the CSB jobs API) address a posting as
+// /job/{title-location-slug}/{numeric-id}[-{locale}]. The slug is rebuilt from
+// the *current* title, so a retitled requisition (same id) changes URL and slips
+// past a URL-keyed dedup as a brand-new posting; the CSB locale suffix likewise
+// yields one URL per advertised locale. Only the numeric id carries identity,
+// so the key keeps `/job/-/{id}` and drops slug and locale.
+//
+// Deliberately narrow: the segment after the slug must be a bare numeric id
+// (optionally `-xx_XX`). Workday's `/job/{location}/{Title}_R-65193-1` shape and
+// Greenhouse/Lever/Ashby paths never match and keep their previous key exactly.
+const SUCCESSFACTORS_JOB_PATH = /^(.*\/job)\/[^/]+\/(\d{5,})(?:-[a-z]{2}_[a-z]{2})?$/;
+function collapseSuccessFactorsSlug(pathname) {
+  return pathname.replace(SUCCESSFACTORS_JOB_PATH, '$1/-/$2');
+}
+
 /**
  * Normalize a job posting URL into a stable, URL-shaped comparison key.
  *
@@ -2101,7 +2116,7 @@ export function normalizeUrlForDedup(url) {
   }
   promoteKnownFragmentIdentity(parsed);
   parsed.hash = '';
-  parsed.pathname = parsed.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  parsed.pathname = collapseSuccessFactorsSlug(parsed.pathname.replace(/\/+$/, '').toLowerCase()) || '/';
   return parsed.toString();
 }
 
